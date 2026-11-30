@@ -1,0 +1,48 @@
+name: Keep demo apps awake
+
+# Streamlit Community Cloud puts apps to sleep after a period with no visitors.
+# This opens each live demo every 8 hours and clicks the wake button if it shows.
+on:
+  schedule:
+    - cron: "17 */8 * * *"
+  workflow_dispatch:
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install a headless browser
+        run: |
+          pip install playwright==1.48.0
+          python -m playwright install --with-deps chromium
+      - name: Open each demo and wake it if asleep
+        shell: python
+        run: |
+          from playwright.sync_api import sync_playwright
+
+          APPS = [
+              "https://klord-valuation-engine.streamlit.app",
+              "https://klord-chip-exposure.streamlit.app",
+              "https://klord-do-risk-scorer.streamlit.app",
+              "https://klord-valueos.streamlit.app",
+          ]
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              for url in APPS:
+                  page = browser.new_page()
+                  page.goto(url, timeout=120_000)
+                  page.wait_for_timeout(10_000)
+                  button = page.get_by_role("button", name="Yes, get this app back up!")
+                  if button.count():
+                      button.first.click()
+                      page.wait_for_timeout(90_000)
+                      print(f"{url}: was asleep, woke it")
+                  else:
+                      print(f"{url}: already awake")
+                  page.close()
+              browser.close()
